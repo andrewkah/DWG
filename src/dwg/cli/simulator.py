@@ -3,8 +3,9 @@
 import argparse
 import sys
 import uuid
-
-from fastapi import requests
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 
 def run_simulator(
@@ -46,12 +47,20 @@ def run_simulator(
 
     while True:
         try:
-            res = requests.post(endpoint, data=payload, timeout=5)
-        except requests.exceptions.ConnectionError:
+            request = Request(
+                endpoint,
+                data=urlencode(payload).encode(),
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                method="POST",
+            )
+            with urlopen(request, timeout=5) as res:
+                raw_response = res.read().decode()
+        except HTTPError as exc:
+            raw_response = exc.read().decode()
+        except URLError:
             print(f"[ERROR] Could not connect to DWG API at {base_url}. Is FastAPI running?")
             sys.exit(1)
 
-        raw_response = res.text
         if not (raw_response.startswith("CON ") or raw_response.startswith("END ")):
             print(f"[ERROR] Invalid telco response received:\n{raw_response}")
             sys.exit(1)

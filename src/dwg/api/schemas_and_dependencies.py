@@ -52,6 +52,12 @@ class SessionResponse(BaseModel):
 class RegisterDevWorkflowRequest(BaseModel):
     version_id: str = Field(..., examples=["wf-v1"])
     definition: WorkflowDSLModel
+    service_code: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Optional USSD service code to bind to this workflow version.",
+        examples=["*384*100#"],
+    )
 
 
 class ErrorDetail(BaseModel):

@@ -295,6 +295,34 @@ def test_unbound_shortcode_returns_end(client):
     assert res.text.startswith("END Service code not configured")
 
 
+def test_registering_workflow_can_bind_shortcode(client, kyc_workflow):
+    registration = client.post(
+        "/api/v1/dev/workflows",
+        json={
+            "version_id": "kyc-v2",
+            "definition": kyc_workflow.model_dump(mode="json"),
+            "service_code": "*385*100#",
+        },
+    )
+
+    assert registration.status_code == 201
+    assert registration.json()["service_code"] == "*385*100#"
+
+    dial_in = client.post(
+        "/api/v1/ussd/mock",
+        data={
+            "session_id": "bound-sess",
+            "service_code": "*385*100#",
+            "phone_number": "+256770123456",
+            "text": "",
+            "is_new": True,
+        },
+    )
+
+    assert dial_in.status_code == 200
+    assert dial_in.text == "CON Welcome. Enter full name:"
+
+
 def test_unsupported_provider_returns_404(client):
     """Verifies that querying an unrecognized provider slug returns HTTP 404."""
     res = client.post("/api/v1/ussd/unknown_telco", data={})
