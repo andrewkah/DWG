@@ -11,7 +11,19 @@ uv sync
 uv run fastapi dev
 ```
 
-To dial a registered workflow in the USSD simulator, include a `service_code`
-in the `POST /api/v1/dev/workflows` request. It must match the simulator's
-`--code` value (default: `*384*100#`). Workflow registrations and shortcode
-bindings are stored in memory and are cleared when the API restarts.
+By default, the simulator dials an already-registered workflow. To optionally
+register a workflow definition and bind it to the code being dialed, provide a
+JSON file containing the workflow DSL and a version ID:
+
+```powershell
+uv run python -m dwg.cli.simulator `
+  --workflow-file .\workflow.json `
+  --version-id demo-v1 `
+  --code '*384*100#'
+```
+
+This posts the definition to `POST /api/v1/dev/workflows` before dialing. The
+`--code` value (default: `*384*100#`) is bound to that workflow version. Without
+`--workflow-file`, the simulator behaves as before and expects the workflow and
+shortcode to have been registered already. Registrations and bindings are
+stored in memory and are cleared when the API restarts.
