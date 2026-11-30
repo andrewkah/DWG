@@ -31,7 +31,13 @@ class SessionService:
         )
 
         # 2. Persist newly created session
-        self.sessions.create(result.session)
+        self.sessions.create(
+            result.session,
+            execution_event={
+                "event_type": "session_started",
+                "payload": {"workflow_version_id": version_id},
+            },
+        )
         return result
 
     def get_session(self, session_id: str) -> SessionState:
@@ -68,7 +74,24 @@ class SessionService:
         )
 
         # Atomically persist updated session
-        self.sessions.update(session=result.session, expected_version=expected_version)
+        self.sessions.update(
+            session=result.session,
+            expected_version=expected_version,
+            submission={
+                "workflow_version_id": session.workflow_version_id,
+                "channel": "rest",
+                "data": {"input": input},
+            },
+            execution_event={
+                "event_type": "turn_executed",
+                "payload": {
+                    "input": input,
+                    "current_state_id": result.session.current_state_id,
+                    "status": result.session.status,
+                    "validation_error": result.validation_error,
+                },
+            },
+        )
 
         # Return latest session state with incremented row_version
         result.session.row_version = expected_version + 1
@@ -83,7 +106,14 @@ class SessionService:
         expected_version = session.row_version
         session.status = "CANCELLED"
 
-        self.sessions.update(session=session, expected_version=expected_version)
+        self.sessions.update(
+            session=session,
+            expected_version=expected_version,
+            execution_event={
+                "event_type": "session_cancelled",
+                "payload": {"previous_status": "ACTIVE"},
+            },
+        )
         session.row_version = expected_version + 1
 
         return EngineResult(

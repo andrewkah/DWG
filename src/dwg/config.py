@@ -7,10 +7,11 @@ ROOT_DIRECTORY = Path(__file__).resolve().parent.parent.parent
 
 
 class Settings(BaseSettings):
-    DATABASE_URL: str
+    DATABASE_URL: str | None = None
+    REPOSITORY_BACKEND: str = "memory"
 
     @field_validator("DATABASE_URL", mode="before")
-    def assemble_async_db_connection(cls, v: str) -> str:
+    def assemble_async_db_connection(cls, v: str | None) -> str | None:
         if isinstance(v, str) and v.startswith("postgresql://"):
             return v.replace("postgresql://", "postgresql+asyncpg://", 1)
         return v

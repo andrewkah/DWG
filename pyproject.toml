@@ -6,6 +6,11 @@ dependencies = [
     "fastapi[standard]>=0.141.1",
     "gunicorn>=27.0.1",
     "pytest>=9.2.0",
+    "sqlalchemy>=2.0.52",
+    "alembic>=1.19.2",
+    "asyncpg>=0.31.0",
+    "psycopg2-binary>=2.9.12",
+    "pydantic-settings>=2.15.0",
 ]
 [tool.fastapi]
 entrypoint = "dwg.main:app"

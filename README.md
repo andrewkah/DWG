@@ -11,6 +11,19 @@ uv sync
 uv run fastapi dev
 ```
 
+Database-backed repositories can be enabled with environment variables:
+
+```text
+REPOSITORY_BACKEND=postgres
+DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
+```
+
+Keep `.env` local; it is ignored by Git. Create/update the schema with:
+
+```powershell
+uv run alembic upgrade head
+```
+
 By default, the simulator dials an already-registered workflow. To optionally
 register a workflow definition and bind it to the code being dialed, provide a
 JSON file containing the workflow DSL and a version ID:

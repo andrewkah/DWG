@@ -5,15 +5,20 @@ from typing import Any
 
 from fastapi import Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from dwg.config import settings
 from dwg.domain.dsl import WorkflowDSLModel
 from dwg.engine.services.session_service import SessionService
 from dwg.engine.state_machine import WorkflowEngine
+from dwg.storage.db import get_db
 from dwg.storage.redis_session import (
     InMemorySessionRepository,
     InMemoryWorkflowRepository,
 )
 from dwg.storage.repositories.interfaces import SessionRepository, WorkflowRepository
+from dwg.storage.repositories.session_repo import PostgreSQLSessionRepository
+from dwg.storage.repositories.workflow_repo import PostgreSQLWorkflowRepository
 
 
 # API Schemas
@@ -72,18 +77,31 @@ class ErrorEnvelope(BaseModel):
 
 # API Dependencies
 @lru_cache(maxsize=1)
-def get_workflow_repository() -> WorkflowRepository:
-    """Singleton workflow repository for process lifetime.
-    NOTE: In-memory sessions are lost upon process restart and not shared
-    across multi-worker processes.
-    """
+def _in_memory_workflow_repository() -> WorkflowRepository:
     return InMemoryWorkflowRepository()
 
 
 @lru_cache(maxsize=1)
-def get_session_repository() -> SessionRepository:
-    """Singleton session repository for process lifetime."""
+def _in_memory_session_repository() -> SessionRepository:
     return InMemorySessionRepository()
+
+
+def get_workflow_repository(db: Session | None = Depends(get_db)) -> WorkflowRepository:
+    """Use an in-memory repository unless PostgreSQL is explicitly configured."""
+    if settings.REPOSITORY_BACKEND.lower() == "postgres":
+        if db is None:
+            raise RuntimeError("PostgreSQL session is unavailable.")
+        return PostgreSQLWorkflowRepository(db)
+    return _in_memory_workflow_repository()
+
+
+def get_session_repository(db: Session | None = Depends(get_db)) -> SessionRepository:
+    """Singleton session repository for process lifetime."""
+    if settings.REPOSITORY_BACKEND.lower() == "postgres":
+        if db is None:
+            raise RuntimeError("PostgreSQL session is unavailable.")
+        return PostgreSQLSessionRepository(db)
+    return _in_memory_session_repository()
 
 
 def get_workflow_engine() -> WorkflowEngine:
