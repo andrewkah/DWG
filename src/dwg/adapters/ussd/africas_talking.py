@@ -52,6 +52,7 @@ class AfricasTalkingAdapter(UssdProviderAdapter):
             service_code=str(service_code),
             raw_input=current_input,
             is_new_session=is_new,
+            request_identity=str(form.get("requestId") or raw_text_str),
         )
 
     def render_response(self, response: CanonicalUSSDResponse) -> Response:

@@ -94,6 +94,7 @@ def upgrade() -> None:
         "sessions",
         ["session_id"],
         ["session_id"],
+        postgresql_not_valid=True,
     )
 
 

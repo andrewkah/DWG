@@ -19,6 +19,7 @@ class CanonicalUSSDRequest(BaseModel):
     service_code: str  # e.g. *122*200#
     raw_input: str  # Extracted current turn input
     is_new_session: bool
+    request_identity: str | None = None
 
 
 class CanonicalUSSDResponse(BaseModel):

@@ -4,6 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from dwg.api.middleware.exception_handlers import (
     concurrency_conflict_handler,
     generic_dwg_error_handler,
+    idempotency_conflict_handler,
     request_validation_exception_handler,
     session_not_found_handler,
     session_terminated_handler,
@@ -16,6 +17,7 @@ from dwg.api.v1.ussd import ussd_router
 from dwg.domain.errors import (
     ConcurrencyConflictError,
     DWGError,
+    IdempotencyConflictError,
     SessionNotFoundError,
     SessionTerminatedError,
     WorkflowVersionNotFoundError,
@@ -33,6 +35,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(WorkflowVersionNotFoundError, workflow_version_not_found_handler)
     app.add_exception_handler(SessionTerminatedError, session_terminated_handler)
     app.add_exception_handler(ConcurrencyConflictError, concurrency_conflict_handler)
+    app.add_exception_handler(IdempotencyConflictError, idempotency_conflict_handler)
     app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
     app.add_exception_handler(DWGError, generic_dwg_error_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

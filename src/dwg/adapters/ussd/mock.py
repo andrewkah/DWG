@@ -33,6 +33,7 @@ class MockUssdAdapter(UssdProviderAdapter):
             service_code=service_code,
             raw_input=text,
             is_new_session=is_new,
+            request_identity=str(data.get("request_id") or text),
         )
 
     def render_response(self, response: CanonicalUSSDResponse) -> Response:

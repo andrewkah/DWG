@@ -40,3 +40,12 @@ class ConcurrencyConflictError(DWGError):
         self.session_id = session_id
         self.expected_version = expected_version
         self.actual_version = actual_version
+
+
+class IdempotencyConflictError(DWGError):
+    """An idempotency identity was reused for a different request."""
+
+    def __init__(self, scope: str, key: str):
+        super().__init__(f"Idempotency key '{key}' in scope '{scope}' was already used for a different request.")
+        self.scope = scope
+        self.key = key

@@ -41,7 +41,7 @@ if settings.DATABASE_URL:
     migration_url = settings.DATABASE_URL
     if migration_url.startswith("postgresql+asyncpg://"):
         migration_url = migration_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
-    config.set_main_option("sqlalchemy.url", migration_url)
+    config.set_main_option("sqlalchemy.url", migration_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:

@@ -1,6 +1,4 @@
 from abc import ABC, abstractmethod
-from datetime import datetime
-from typing import Any
 
 from dwg.domain.dsl import WorkflowDSLModel
 from dwg.engine.workflow_types import SessionState
@@ -8,7 +6,12 @@ from dwg.engine.workflow_types import SessionState
 
 class SessionRepository(ABC):
     @abstractmethod
-    def create(self, session: SessionState, execution_event: dict | None = None) -> None:
+    def create(
+        self,
+        session: SessionState,
+        execution_event: dict | None = None,
+        idempotency: dict | None = None,
+    ) -> dict | None:
         """Persists a new active session."""
         pass
 
@@ -24,23 +27,21 @@ class SessionRepository(ABC):
         expected_version: int,
         submission: dict | None = None,
         execution_event: dict | None = None,
-    ) -> None:
+        idempotency: dict | None = None,
+    ) -> dict | None:
         """Updates an existing session if and only if its current row_version matched expected_version.
         Raises ConcurrencyConflictError on version mismatch.
         """
         pass
 
     @abstractmethod
-    def persist_idempotency(
+    def get_idempotency(
         self,
-        key: str,
         scope: str,
-        session_id: str | None,
-        response_status: int,
-        response_body: dict[str, Any],
-        expires_at: datetime,
-    ) -> None:
-        """Persists an idempotency result for a completed request."""
+        key: str,
+        request_hash: str,
+    ) -> dict | None:
+        """Returns a previously committed response, or raises on identity reuse."""
         pass
 
 

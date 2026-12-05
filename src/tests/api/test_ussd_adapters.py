@@ -327,3 +327,27 @@ def test_unsupported_provider_returns_404(client):
     """Verifies that querying an unrecognized provider slug returns HTTP 404."""
     res = client.post("/api/v1/ussd/unknown_telco", data={})
     assert res.status_code == 404
+
+
+def test_mock_provider_retries_replay_same_turn(client):
+    session_id = "retry-ussd-session"
+    initial = {
+        "session_id": session_id,
+        "service_code": "*384*100#",
+        "phone_number": "+256770123456",
+        "text": "",
+        "is_new": True,
+    }
+    first_start = client.post("/api/v1/ussd/mock", data=initial)
+    replay_start = client.post("/api/v1/ussd/mock", data=initial)
+    assert first_start.text == replay_start.text == "CON Welcome. Enter full name:"
+
+    turn = {
+        **initial,
+        "text": "Andrew Mugisha",
+        "is_new": False,
+    }
+    first_turn = client.post("/api/v1/ussd/mock", data=turn)
+    replay_turn = client.post("/api/v1/ussd/mock", data=turn)
+
+    assert first_turn.text == replay_turn.text == "CON Enter age:"

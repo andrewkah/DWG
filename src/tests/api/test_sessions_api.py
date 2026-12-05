@@ -222,6 +222,64 @@ def test_submission_to_completed_session_returns_409(client):
     assert res.json()["error"]["code"] == "SESSION_ALREADY_TERMINATED"
 
 
+def test_idempotent_start_and_step_replay_responses(client):
+    headers = {"Idempotency-Key": "client-start-1"}
+    first_start = client.post(
+        "/api/v1/sessions",
+        json={"workflow_version_id": "wf-v1"},
+        headers=headers,
+    )
+    replay_start = client.post(
+        "/api/v1/sessions",
+        json={"workflow_version_id": "wf-v1"},
+        headers=headers,
+    )
+
+    assert first_start.status_code == replay_start.status_code == 201
+    assert first_start.json()["session_id"] == replay_start.json()["session_id"]
+
+    session_id = first_start.json()["session_id"]
+    step_headers = {"Idempotency-Key": "client-step-1"}
+    first_step = client.post(
+        f"/api/v1/sessions/{session_id}/steps",
+        json={"input": "Sarah"},
+        headers=step_headers,
+    )
+    replay_step = client.post(
+        f"/api/v1/sessions/{session_id}/steps",
+        json={"input": "Sarah"},
+        headers=step_headers,
+    )
+
+    assert first_step.status_code == replay_step.status_code == 200
+    assert first_step.json() == replay_step.json()
+    assert first_step.json()["current_state_id"] == "age_step"
+
+
+def test_idempotency_key_cannot_be_reused_for_another_request(client):
+    start = client.post(
+        "/api/v1/sessions",
+        json={"workflow_version_id": "wf-v1", "session_id": "idem-conflict"},
+    )
+    assert start.status_code == 201
+
+    headers = {"Idempotency-Key": "same-key"}
+    accepted = client.post(
+        "/api/v1/sessions/idem-conflict/steps",
+        json={"input": "Sarah"},
+        headers=headers,
+    )
+    conflicting = client.post(
+        "/api/v1/sessions/idem-conflict/steps",
+        json={"input": "Different request"},
+        headers=headers,
+    )
+
+    assert accepted.status_code == 200
+    assert conflicting.status_code == 409
+    assert conflicting.json()["error"]["code"] == "IDEMPOTENCY_KEY_REUSED"
+
+
 def test_conditional_workflow_branching(client):
     """Assert choice input triggers ConditionModelal transition to the correct branch."""
     client.post(

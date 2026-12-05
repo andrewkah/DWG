@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import (
     JSON,
@@ -26,7 +27,11 @@ class OrganizationModel(Base):
     slug: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[str] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+    updated_at: Mapped[str] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
 
     def __repr__(self):
         return f"OrganizationModel(id={self.id}, name={self.name}, created_at={self.created_at}, updated_at={self.updated_at})"
@@ -41,7 +46,11 @@ class WorkflowModel(Base):
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), nullable=False)
     draft_definition: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[str] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+    updated_at: Mapped[str] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
     __table_args__ = (
         UniqueConstraint("organization_id", "slug", name="uq_org_workflow_slug "),
         Index("idx_workflows_org", "organization_id"),
@@ -71,13 +80,16 @@ class WorkflowVersionsModel(Base):
     __tablename__ = "workflow_versions"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    external_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    external_id: Mapped[str] = mapped_column(String(128), nullable=False)
     workflow_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workflows.id"), nullable=False)
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
     definition: Mapped[dict] = mapped_column(JSON, nullable=False)
     published_by: Mapped[str] = mapped_column(String(255), nullable=False)
     published_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    __table_args__ = (UniqueConstraint("workflow_id", "version_number", name="uq_workflow_version"),)
+    __table_args__ = (
+        UniqueConstraint("workflow_id", "version_number", name="uq_workflow_version"),
+        UniqueConstraint("external_id", name="uq_workflow_versions_external_id"),
+    )
 
     def __repr__(self):
         return f"Workflow Versions(id={self.id}, workflow_id={self.workflow_id}, version_number={self.version_number}, definition={self.definition})"
@@ -181,13 +193,12 @@ class IdempotencyRecordModel(Base):
     __tablename__ = "idempotency_records"
 
     key: Mapped[str] = mapped_column(String(255), primary_key=True)
-    scope: Mapped[str] = mapped_column(String(64), nullable=False)
+    scope: Mapped[str] = mapped_column(String(128), primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     session_id: Mapped[str | None] = mapped_column(String(255), ForeignKey("sessions.session_id"), nullable=True)
     response_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     response_body: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    expires_at: Mapped[str] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[str] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    __table_args__ = (
-        Index("idx_idempotency_expiry", "expires_at"),
-    )
+    __table_args__ = (Index("idx_idempotency_expiry", "expires_at"),)
