@@ -224,16 +224,8 @@ def test_duplicate_request_replays_committed_result_once(postgres_session_factor
         with pytest.raises(IdempotencyConflictError):
             service.execute("pg-session-idempotent", "Different input", idempotency_key="turn-1")
 
-        events = db.scalar(
-            select(func.count()).select_from(ExecutionEventModel).where(
-                ExecutionEventModel.session_id == "pg-session-idempotent"
-            )
-        )
-        submissions = db.scalar(
-            select(func.count()).select_from(SubmissionModel).where(
-                SubmissionModel.session_id == "pg-session-idempotent"
-            )
-        )
+        events = db.scalar(select(func.count()).select_from(ExecutionEventModel).where(ExecutionEventModel.session_id == "pg-session-idempotent"))
+        submissions = db.scalar(select(func.count()).select_from(SubmissionModel).where(SubmissionModel.session_id == "pg-session-idempotent"))
 
     assert replay == first
     assert events == 2
@@ -267,16 +259,8 @@ def test_concurrent_duplicate_requests_are_committed_once(postgres_session_facto
 
     with postgres_session_factory() as db:
         state = PostgreSQLSessionRepository(db).get("pg-session-concurrent-idem")
-        event_count = db.scalar(
-            select(func.count()).select_from(ExecutionEventModel).where(
-                ExecutionEventModel.session_id == "pg-session-concurrent-idem"
-            )
-        )
-        submission_count = db.scalar(
-            select(func.count()).select_from(SubmissionModel).where(
-                SubmissionModel.session_id == "pg-session-concurrent-idem"
-            )
-        )
+        event_count = db.scalar(select(func.count()).select_from(ExecutionEventModel).where(ExecutionEventModel.session_id == "pg-session-concurrent-idem"))
+        submission_count = db.scalar(select(func.count()).select_from(SubmissionModel).where(SubmissionModel.session_id == "pg-session-concurrent-idem"))
 
     assert first == second
     assert state.row_version == 2
@@ -304,11 +288,7 @@ def test_failed_transaction_rolls_back_session_and_event(postgres_session_factor
 
     with postgres_session_factory() as verification_db:
         state = PostgreSQLSessionRepository(verification_db).get("pg-session-rollback")
-        event_count = verification_db.scalar(
-            select(func.count()).select_from(ExecutionEventModel).where(
-                ExecutionEventModel.session_id == "pg-session-rollback"
-            )
-        )
+        event_count = verification_db.scalar(select(func.count()).select_from(ExecutionEventModel).where(ExecutionEventModel.session_id == "pg-session-rollback"))
 
     assert state.current_state_id == "name"
     assert state.row_version == 1
@@ -322,9 +302,7 @@ def test_submission_is_persisted_with_execution(postgres_session_factory, workfl
         service.start(workflow, "pg-session-submission", "pg-v1")
         service.execute("pg-session-submission", "Taylor")
 
-        submission = db.scalar(
-            select(SubmissionModel).where(SubmissionModel.session_id == "pg-session-submission")
-        )
+        submission = db.scalar(select(SubmissionModel).where(SubmissionModel.session_id == "pg-session-submission"))
 
     assert submission.workflow_version_id is not None
     assert submission.data == {"input": "Taylor"}
@@ -338,11 +316,7 @@ def test_execution_events_are_persisted(postgres_session_factory, workflow):
         service.start(workflow, "pg-session-events", "pg-v1")
         service.execute("pg-session-events", "Taylor")
 
-        event_types = db.scalars(
-            select(ExecutionEventModel.event_type)
-            .where(ExecutionEventModel.session_id == "pg-session-events")
-            .order_by(ExecutionEventModel.row_version)
-        ).all()
+        event_types = db.scalars(select(ExecutionEventModel.event_type).where(ExecutionEventModel.session_id == "pg-session-events").order_by(ExecutionEventModel.row_version)).all()
 
     assert event_types == ["session_started", "turn_executed"]
 
@@ -359,11 +333,7 @@ def test_missing_version_and_inactive_or_expired_session_errors(postgres_session
             service.execute("expired-pg-session", "Taylor")
 
         service.start(workflow, "pg-session-inactive", "pg-v1")
-        db.execute(
-            update(SessionModel)
-            .where(SessionModel.session_id == "pg-session-inactive")
-            .values(status="COMPLETED")
-        )
+        db.execute(update(SessionModel).where(SessionModel.session_id == "pg-session-inactive").values(status="COMPLETED"))
         db.commit()
         with pytest.raises(SessionTerminatedError):
             service.execute("pg-session-inactive", "Taylor")

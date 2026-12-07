@@ -18,25 +18,19 @@ class PostgreSQLWorkflowRepository(WorkflowRepository):
         self.db = db
 
     def get_version(self, version_id: str) -> WorkflowDSLModel | None:
-        row = self.db.scalar(
-            select(WorkflowVersionsModel).where(WorkflowVersionsModel.external_id == version_id)
-        )
+        row = self.db.scalar(select(WorkflowVersionsModel).where(WorkflowVersionsModel.external_id == version_id))
         if row is None:
             raise WorkflowVersionNotFoundError(version_id)
         return WorkflowDSLModel.model_validate(row.definition)
 
     def save_version(self, version_id: str, definition: WorkflowDSLModel) -> None:
-        existing = self.db.scalar(
-            select(WorkflowVersionsModel).where(WorkflowVersionsModel.external_id == version_id)
-        )
+        existing = self.db.scalar(select(WorkflowVersionsModel).where(WorkflowVersionsModel.external_id == version_id))
         if existing is not None:
             if existing.definition == definition.model_dump(mode="json"):
                 return
             raise ValueError("A published workflow version is immutable.")
 
-        organization = self.db.scalar(
-            select(OrganizationModel).where(OrganizationModel.slug == "default")
-        )
+        organization = self.db.scalar(select(OrganizationModel).where(OrganizationModel.slug == "default"))
         if organization is None:
             organization = OrganizationModel(slug="default", name="Default")
             self.db.add(organization)
@@ -61,14 +55,7 @@ class PostgreSQLWorkflowRepository(WorkflowRepository):
             workflow.name = definition.name
             workflow.draft_definition = definition.model_dump(mode="json")
 
-        next_number = (
-            self.db.scalar(
-                select(func.max(WorkflowVersionsModel.version_number)).where(
-                    WorkflowVersionsModel.workflow_id == workflow.id
-                )
-            )
-            or 0
-        ) + 1
+        next_number = (self.db.scalar(select(func.max(WorkflowVersionsModel.version_number)).where(WorkflowVersionsModel.workflow_id == workflow.id)) or 0) + 1
 
         self.db.add(
             WorkflowVersionsModel(

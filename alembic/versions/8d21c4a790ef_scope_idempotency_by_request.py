@@ -30,9 +30,7 @@ def upgrade() -> None:
         "idempotency_records",
         sa.Column("request_hash", sa.String(length=64), nullable=True),
     )
-    op.execute(
-        "UPDATE idempotency_records SET request_hash = repeat('0', 64), expires_at = now()"
-    )
+    op.execute("UPDATE idempotency_records SET request_hash = repeat('0', 64), expires_at = now()")
     op.alter_column("idempotency_records", "request_hash", nullable=False)
     op.drop_constraint("idempotency_records_pkey", "idempotency_records", type_="primary")
     op.create_primary_key(

@@ -21,6 +21,7 @@ pythonpath = ["src"]
 dev = [
     "httpx2>=2.16.0",
     "mypy>=2.4.1",
+    "pre-commit>=4.2.0",
     "ruff>=0.17.4",
 ]
 [tool.ruff]

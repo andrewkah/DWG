@@ -71,9 +71,7 @@ class PostgreSQLSessionRepository(SessionRepository):
         return None
 
     def get(self, session_id: str) -> SessionState | None:
-        row = self.db.scalar(
-            select(SessionModel).where(SessionModel.session_id == session_id)
-        )
+        row = self.db.scalar(select(SessionModel).where(SessionModel.session_id == session_id))
         if row is None:
             return None
         return SessionState(
@@ -117,9 +115,7 @@ class PostgreSQLSessionRepository(SessionRepository):
             replay = self._find_idempotency(idempotency)
             if replay is not None:
                 return replay
-            row = self.db.scalar(
-                select(SessionModel).where(SessionModel.session_id == session.session_id)
-            )
+            row = self.db.scalar(select(SessionModel).where(SessionModel.session_id == session.session_id))
             if row is None:
                 raise SessionNotFoundError(session.session_id)
             raise ConcurrencyConflictError(
@@ -130,19 +126,11 @@ class PostgreSQLSessionRepository(SessionRepository):
 
         if submission is not None:
             workflow_version = submission["workflow_version_id"]
-            version_row = self.db.scalar(
-                select(WorkflowVersionsModel).where(
-                    WorkflowVersionsModel.external_id == workflow_version
-                )
-            )
+            version_row = self.db.scalar(select(WorkflowVersionsModel).where(WorkflowVersionsModel.external_id == workflow_version))
             if version_row is None:
                 self.db.rollback()
                 raise WorkflowVersionNotFoundError(workflow_version)
-            workflow_row = (
-                self.db.scalar(
-                    select(WorkflowModel).where(WorkflowModel.id == version_row.workflow_id)
-                )
-            )
+            workflow_row = self.db.scalar(select(WorkflowModel).where(WorkflowModel.id == version_row.workflow_id))
             if workflow_row is None:
                 self.db.rollback()
                 raise WorkflowVersionNotFoundError(workflow_version)

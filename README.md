@@ -96,6 +96,22 @@ Run all suites together with:
 uv run pytest -q
 ```
 
+### Pre-commit hooks
+
+The pre-commit hooks run the same Ruff formatting and lint checks used by CI.
+Install the development dependencies and enable the hook once per clone:
+
+```powershell
+uv sync --locked
+uv run pre-commit install
+```
+
+Run the checks manually against the whole repository with:
+
+```powershell
+uv run pre-commit run --all-files
+```
+
 By default, the simulator dials an already-registered workflow. To optionally
 register a workflow definition and bind it to the code being dialed, provide a
 JSON file containing the workflow DSL and a version ID:
