@@ -8,6 +8,7 @@ from dwg.api.schemas_and_dependencies import ErrorDetail, ErrorEnvelope
 from dwg.domain.errors import (
     ConcurrencyConflictError,
     DWGError,
+    IdempotencyConflictError,
     SessionNotFoundError,
     SessionTerminatedError,
     WorkflowVersionNotFoundError,
@@ -33,6 +34,10 @@ async def session_terminated_handler(request: Request, exc: SessionTerminatedErr
 
 async def concurrency_conflict_handler(request: Request, exc: ConcurrencyConflictError):
     return create_error_response(status.HTTP_409_CONFLICT, "CONCURRENCY_CONFLICT", str(exc))
+
+
+async def idempotency_conflict_handler(request: Request, exc: IdempotencyConflictError):
+    return create_error_response(status.HTTP_409_CONFLICT, "IDEMPOTENCY_KEY_REUSED", str(exc))
 
 
 async def request_validation_exception_handler(request: Request, exc: RequestValidationError):

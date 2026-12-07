@@ -1,13 +1,19 @@
-"""Handles mapping between the telco and underlying Engine SessionService"""
+"""Handles mapping between the telco and underlying Engine SessionService."""
 
-import uuid
+import hashlib
 
 from dwg.adapters.ussd.base import (
     CanonicalUSSDRequest,
     CanonicalUSSDResponse,
     USSDAction,
 )
-from dwg.domain.errors import DWGError, SessionNotFoundError
+from dwg.domain.errors import (
+    ConcurrencyConflictError,
+    DWGError,
+    IdempotencyConflictError,
+    SessionNotFoundError,
+    SessionTerminatedError,
+)
 from dwg.engine.services.session_service import SessionService
 from dwg.storage.repositories.interfaces import WorkflowRepository
 
@@ -26,8 +32,6 @@ class UssdChannelService:
     ):
         self.session_service = session_service
         self.workflow_repository = workflow_repository
-        # In-memory mapping for this milestone (provider, provider_session_id) -> internal session_id
-        self._correlations: dict[tuple[str, str], str] = {}
         # service_code -> workflow_version_id
         self._bindings: dict[str, str] = {}
 
@@ -36,11 +40,12 @@ class UssdChannelService:
         self._bindings[service_code] = workflow_version_id
 
     def handle_turn(self, req: CanonicalUSSDRequest) -> CanonicalUSSDResponse:
-        correlation_key = (req.provider, req.provider_session_id)
-        internal_session_id = self._correlations.get(correlation_key)
+        session_hash = self._hash(f"{req.provider}:{req.provider_session_id}")
+        internal_session_id = f"ussd-{session_hash[:24]}"
+        idempotency_scope = f"ussd:{session_hash}"
+        request_identity = req.request_identity if req.request_identity is not None else req.raw_input
 
-        # INITIAL DIAL-IN
-        if req.is_new_session or internal_session_id is None:
+        if req.is_new_session:
             version_id = self._bindings.get(req.service_code)
             if not version_id:
                 return CanonicalUSSDResponse(
@@ -54,43 +59,65 @@ class UssdChannelService:
                     message="Service temporarily unavailable.",
                 )
 
-            # Generate the unique internal session Id
-            internal_session_id = f"ussd-{uuid.uuid4().hex[:12]}"
-            self._correlations[correlation_key] = internal_session_id
-
-            exec_result = self.session_service.start(
-                definition=definition,
-                session_id=internal_session_id,
-                version_id=version_id,
-            )
-            # If the start is already terminal (rare)
+            try:
+                exec_result = self.session_service.start(
+                    definition=definition,
+                    session_id=internal_session_id,
+                    version_id=version_id,
+                    idempotency_key="start",
+                    idempotency_scope=f"{idempotency_scope}:start",
+                    request_context={
+                        "provider": req.provider,
+                        "provider_session_id": req.provider_session_id,
+                        "service_code": req.service_code,
+                        "subscriber_id": req.subscriber_id,
+                        "request_identity": request_identity,
+                    },
+                )
+            except IdempotencyConflictError:
+                return CanonicalUSSDResponse(
+                    action=USSDAction.END,
+                    message="This request could not be safely retried. Please dial again.",
+                )
             if exec_result.is_terminal:
-                self._correlations.pop(correlation_key, None)
                 return CanonicalUSSDResponse(action=USSDAction.END, message=exec_result.prompt)
             return CanonicalUSSDResponse(action=USSDAction.CON, message=exec_result.prompt)
 
-        # SUBSEQUENT INPUT TURNS
         try:
-            exec_result = self.session_service.execute(session_id=internal_session_id, input=req.raw_input)
+            exec_result = self.session_service.execute(
+                session_id=internal_session_id,
+                input=req.raw_input,
+                idempotency_key=self._hash(request_identity),
+                idempotency_scope=idempotency_scope,
+                request_context={
+                    "provider": req.provider,
+                    "provider_session_id": req.provider_session_id,
+                    "service_code": req.service_code,
+                    "subscriber_id": req.subscriber_id,
+                    "request_identity": request_identity,
+                },
+            )
         except SessionNotFoundError:
-            # Session expired from in-memory cache
-            self._correlations.pop(correlation_key, None)
             return CanonicalUSSDResponse(
                 action=USSDAction.END,
                 message="Your session has expired. Please Dial again.",
             )
-        except Exception:
-            self._correlations.pop(correlation_key, None)
+        except SessionTerminatedError:
             return CanonicalUSSDResponse(
                 action=USSDAction.END,
-                message="An unexpected system error occurred. Please try again later.",
+                message="Your session has ended. Please dial again.",
+            )
+        except (ConcurrencyConflictError, IdempotencyConflictError):
+            return CanonicalUSSDResponse(
+                action=USSDAction.END,
+                message="This request could not be safely retried. Please dial again.",
             )
 
-        # TERMINAL CHECK
         if exec_result.is_terminal:
-            # Cleanup correlation mapping
-            self._correlations.pop(correlation_key, None)
             return CanonicalUSSDResponse(action=USSDAction.END, message=exec_result.prompt)
 
-        # Continue Interaction
         return CanonicalUSSDResponse(action=USSDAction.CON, message=exec_result.prompt)
+
+    @staticmethod
+    def _hash(value: str) -> str:
+        return hashlib.sha256(value.encode("utf-8")).hexdigest()

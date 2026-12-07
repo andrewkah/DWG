@@ -1,8 +1,8 @@
 """REST session execution (/v1/sessions)"""
 
-import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Header, Response, status
 
 from dwg.api.schemas_and_dependencies import (
     ErrorEnvelope,
@@ -26,12 +26,13 @@ router = APIRouter(prefix="/sessions", tags=["Sessions"])
     responses={
         400: {"model": ErrorEnvelope},
         404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
         500: {"model": ErrorEnvelope},
     },
 )
 def start_session(
     body: StartSessionRequest,
-    response: Response,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=255)] = None,
     service: SessionService = Depends(get_session_service),
     workflow_repo: WorkflowRepository = Depends(get_workflow_repository),
 ):
@@ -40,11 +41,11 @@ def start_session(
     if not definition:
         raise WorkflowVersionNotFoundError(body.workflow_version_id)
 
-    session_id = body.session_id or f"sess-{uuid.uuid4().hex[:12]}"
     exec_result = service.start(
         definition=definition,
-        session_id=session_id,
+        session_id=body.session_id,
         version_id=body.workflow_version_id,
+        idempotency_key=idempotency_key,
     )
 
     return SessionResponse(
@@ -77,12 +78,17 @@ def submit_session_step(
     session_id: str,
     body: StepSessionRequest,
     response: Response,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=255)] = None,
     service: SessionService = Depends(get_session_service),
 ):
     """Submits input to advance an existing session.
     Returns 200 on valid state transition, or 422 if input fails workflow validation rules.
     """
-    exec_result = service.execute(session_id=session_id, input=body.input)
+    exec_result = service.execute(
+        session_id=session_id,
+        input=body.input,
+        idempotency_key=idempotency_key,
+    )
 
     if exec_result.validation_error is not None:
         response.status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
